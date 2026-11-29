@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>403 · Not Allowed — flmw</title>
+  <style>
+    :root {
+      --bg: #f3efe6; --surface: #fbf9f4; --surface-2: #ede7da;
+      --ink: #1b1a17; --muted: #6d675c; --border: #d9d2c3;
+      --accent: #d9480f; --accent-soft: rgba(217, 72, 15, 0.12); --ok: #2b7a4b;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #161512; --surface: #1e1c18; --surface-2: #27241f;
+        --ink: #ece6da; --muted: #9a9284; --border: #34312b;
+        --accent: #ff7a3d; --accent-soft: rgba(255, 122, 61, 0.14); --ok: #48b878;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 32px 20px;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+      line-height: 1.5;
+    }
+    .card {
+      width: 100%;
+      max-width: 560px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 36px 32px;
+      text-align: center;
+      box-shadow: 0 18px 50px rgba(0, 0, 0, 0.06);
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent);
+      display: inline-block;
+    }
+    .code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 4.5rem;
+      font-weight: 700;
+      line-height: 1;
+      letter-spacing: -0.04em;
+      margin: 20px 0 8px;
+      color: var(--accent);
+    }
+    h1 {
+      font-family: "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+      font-weight: 400;
+      font-size: 2.4rem;
+      line-height: 1.1;
+      margin: 0 0 12px;
+    }
+    .target {
+      display: inline-block;
+      margin: 4px 0 14px;
+      padding: 5px 12px;
+      border-radius: 8px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 13px;
+      word-break: break-all;
+    }
+    .muted { color: var(--muted); font-size: 14px; margin: 0; }
+    .countdown {
+      margin-top: 16px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 1.25rem;
+      font-weight: 600;
+    }
+    .actions {
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+      flex-wrap: wrap;
+      margin-top: 26px;
+    }
+    button, a.btn {
+      cursor: pointer;
+      border-radius: 11px;
+      padding: 10px 18px;
+      font-size: 13px;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--ink);
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    button.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .divider {
+      height: 1px;
+      background: var(--border);
+      margin: 28px 0 16px;
+    }
+    .friction-btn {
+      border: 0;
+      padding: 6px;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 400;
+      text-decoration: underline;
+      text-underline-offset: 4px;
+    }
+    .friction-box {
+      margin-top: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      align-items: center;
+    }
+    .friction-box input {
+      width: 100%;
+      max-width: 320px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--ink);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 13px;
+      text-align: center;
+    }
+    .hidden { display: none !important; }
+    .foot {
+      margin-top: 22px;
+      font-size: 11px;
+      color: var(--muted);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+  </style>
+</head>
+<body data-active="{{ACTIVE}}" data-type="{{TYPE}}" data-dashboard="{{DASHBOARD_URL}}">
+  <main class="card">
+    <section id="blockedView">
+      <div class="pill"><span class="dot"></span><span>403 · Access Not Allowed</span></div>
+      <div class="code">403</div>
+      <h1>This {{KIND_LABEL}} is not allowed.</h1>
+      <div class="target" id="targetLabel">{{TARGET}}</div>
+      <p class="muted" id="blockedSub">
+        Focus mode is active. You asked <strong>flmw</strong> to block this {{KIND_LABEL}} so you can finish what you started.
+      </p>
+      <div id="countdown" class="countdown"></div>
+
+      <div class="actions">
+        <button class="primary" onclick="goBack()">Back to work</button>
+        <a class="btn" id="dashLink" href="{{DASHBOARD_URL}}">Open dashboard</a>
+      </div>
+
+      <div class="divider"></div>
+      <button class="friction-btn" onclick="toggleFriction()">
+        Okay, unblock me. I really want to do it. I'm free from work. Turn it off.
+      </button>
+
+      <div id="frictionBox" class="friction-box hidden">
+        <input id="phraseIn" type="text" placeholder="Type: i am done working" autocomplete="off" oninput="checkPhrase()" />
+        <button id="unlockBtn" disabled onclick="unlockFocus()">Confirm unlock</button>
+      </div>
+    </section>
+
+    <section id="releasedView" class="hidden">
+      <div class="pill" style="background: rgba(43,122,75,0.14); color: var(--ok);">
+        <span class="dot" style="background: var(--ok);"></span>
+        <span>Focus Ended</span>
+      </div>
+      <h1 style="margin-top: 18px;">Free.</h1>
+      <p class="muted" id="releasedSub">Focus mode is off. Reloading until DNS resolves back to the live site…</p>
+    </section>
+
+    <div class="foot">flmw · Focus Blocker</div>
+  </main>
+
+  <script>
+    const blockType = document.body.dataset.type || 'site';
+    const initialActive = document.body.dataset.active !== 'false';
+
+    function goBack() {
+      if (window.history.length > 1) {
+        history.back();
+      } else {
+        window.close();
+      }
+    }
+
+    function toggleFriction() {
+      document.getElementById('frictionBox').classList.toggle('hidden');
+      const inp = document.getElementById('phraseIn');
+      if (!document.getElementById('frictionBox').classList.contains('hidden')) {
+        inp.focus();
+      }
+    }
+
+    function checkPhrase() {
+      const val = document.getElementById('phraseIn').value.trim().toLowerCase();
+      document.getElementById('unlockBtn').disabled = val !== 'i am done working';
+    }
+
+    async function unlockFocus() {
+      try {
+        await fetch('/api/focus', { method: 'DELETE', headers: { 'X-FLMW': '1' } });
+      } catch (_) {}
+      pollStatus();
+    }
+
+    function showReleased() {
+      document.getElementById('blockedView').classList.add('hidden');
+      document.getElementById('releasedView').classList.remove('hidden');
+      if (blockType === 'app') {
+        document.getElementById('releasedSub').textContent = 'Focus mode is off. You can reopen the app now.';
+      } else {
+        setTimeout(() => location.reload(), 2000);
+      }
+    }
+
+    async function pollStatus() {
+      try {
+        const res = await fetch('/api/status', { headers: { 'X-FLMW': '1' } });
+        if (!res.ok) return;
+        const st = await res.json();
+        if (!st.active) {
+          showReleased();
+          return;
+        }
+        const cd = document.getElementById('countdown');
+        if (st.endsAt) {
+          const rem = Math.max(0, Math.ceil((new Date(st.endsAt) - Date.now()) / 1000));
+          const h = Math.floor(rem / 3600);
+          const m = String(Math.floor((rem % 3600) / 60)).padStart(2, '0');
+          const s = String(rem % 60).padStart(2, '0');
+          cd.textContent = h > 0 ? `${h}:${m}:${s} remaining` : `${m}:${s} remaining`;
+        } else {
+          cd.textContent = 'Active · Until you stop';
+        }
+      } catch (_) {}
+    }
+
+    if (!initialActive) {
+      showReleased();
+    } else {
+      pollStatus();
+      setInterval(pollStatus, 2000);
+    }
+  </script>
+</body>
+</html>

@@ -9,10 +9,13 @@ import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 
 private val Context.flmwDataStore: DataStore<Preferences> by preferencesDataStore(name = "flmw_prefs")
@@ -20,35 +23,58 @@ private val Context.flmwDataStore: DataStore<Preferences> by preferencesDataStor
 class FocusRepository(private val context: Context) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val stateMutex = Mutex()
     private val json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
     }
 
     private val stateKey = stringPreferencesKey("focus_state_json")
+    private val syncPrefs = context.getSharedPreferences(SYNC_PREFS_NAME, Context.MODE_PRIVATE)
 
-    val focusState: StateFlow<FocusState> = context.flmwDataStore.data
-        .map { prefs ->
-            val raw = prefs[stateKey]
-            if (raw.isNullOrBlank()) {
-                FocusState()
-            } else {
-                runCatching { json.decodeFromString<FocusState>(raw) }.getOrDefault(FocusState())
+    private val _focusState = MutableStateFlow(loadSyncSnapshot())
+    val focusState: StateFlow<FocusState> = _focusState.asStateFlow()
+
+    init {
+        // Reconcile DataStore into the synchronous cache on startup (handles upgrades
+        // from earlier versions that only persisted to DataStore).
+        scope.launch {
+            stateMutex.withLock {
+                val prefs = runCatching { context.flmwDataStore.data.first() }.getOrNull()
+                val raw = prefs?.get(stateKey)
+                if (!raw.isNullOrBlank()) {
+                    val parsed = runCatching { json.decodeFromString<FocusState>(raw) }.getOrNull()
+                    if (parsed != null && syncPrefs.getString(SYNC_STATE_KEY, null) == null) {
+                        _focusState.value = parsed
+                        writeSyncSnapshot(parsed)
+                    }
+                }
             }
         }
-        .stateIn(
-            scope = scope,
-            started = SharingStarted.Eagerly,
-            initialValue = FocusState()
-        )
+    }
+
+    private fun loadSyncSnapshot(): FocusState {
+        val raw = syncPrefs.getString(SYNC_STATE_KEY, null)
+        if (raw.isNullOrBlank()) return FocusState()
+        return runCatching { json.decodeFromString<FocusState>(raw) }.getOrDefault(FocusState())
+    }
+
+    private fun writeSyncSnapshot(state: FocusState) {
+        val encoded = json.encodeToString(FocusState.serializer(), state)
+        syncPrefs.edit().putString(SYNC_STATE_KEY, encoded).apply()
+    }
 
     private suspend fun updateState(transform: (FocusState) -> FocusState) {
-        context.flmwDataStore.edit { prefs ->
-            val current = prefs[stateKey]?.let {
-                runCatching { json.decodeFromString<FocusState>(it) }.getOrNull()
-            } ?: FocusState()
-            val updated = transform(current)
-            prefs[stateKey] = json.encodeToString(FocusState.serializer(), updated)
+        stateMutex.withLock {
+            val updated = transform(_focusState.value)
+            // Update in-memory StateFlow and synchronous mirror immediately so
+            // AccessibilityService and VpnService never read a stale blocklist.
+            _focusState.value = updated
+            val encoded = json.encodeToString(FocusState.serializer(), updated)
+            syncPrefs.edit().putString(SYNC_STATE_KEY, encoded).apply()
+            context.flmwDataStore.edit { prefs ->
+                prefs[stateKey] = encoded
+            }
         }
     }
 
@@ -181,6 +207,9 @@ class FocusRepository(private val context: Context) {
     }
 
     companion object {
+        private const val SYNC_PREFS_NAME = "flmw_sync_cache"
+        private const val SYNC_STATE_KEY = "focus_state_json"
+
         fun normalizeDomain(raw: String): String {
             return raw.trim()
                 .lowercase()
@@ -188,7 +217,11 @@ class FocusRepository(private val context: Context) {
                 .removePrefix("http://")
                 .removePrefix("www.")
                 .substringBefore('/')
+                .substringBefore('?')
+                .substringBefore('#')
+                .substringBefore(':')
                 .filter { it.isLetterOrDigit() || it == '.' || it == '-' }
+                .trim('.')
         }
     }
 }

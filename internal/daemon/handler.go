@@ -2,12 +2,13 @@ package daemon
 
 import (
 	"encoding/json"
+	"html"
+	"net"
 	"net/http"
 	"strings"
 
-	"github.com/lakshyakumar90/fuck-let-me-work/internal/apps"
-
 	"github.com/lakshyakumar90/fuck-let-me-work/internal/api"
+	"github.com/lakshyakumar90/fuck-let-me-work/internal/apps"
 	"github.com/lakshyakumar90/fuck-let-me-work/web"
 )
 
@@ -106,6 +107,18 @@ func (d *Daemon) routes() http.Handler {
 		writeJSON(w, http.StatusOK, d.manager.Status())
 	}))
 
+	mux.HandleFunc("GET /blocked", func(w http.ResponseWriter, r *http.Request) {
+		blockType := r.URL.Query().Get("type")
+		if blockType != "app" {
+			blockType = "site"
+		}
+		target := strings.TrimSpace(r.URL.Query().Get("target"))
+		if target == "" {
+			target = "Distraction"
+		}
+		d.serveBlockedPage(w, blockType, target)
+	})
+
 	fileServer := http.FileServer(http.FS(web.FS))
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/" || !strings.Contains(r.URL.Path, ".") {
@@ -113,7 +126,78 @@ func (d *Daemon) routes() http.Handler {
 		}
 		fileServer.ServeHTTP(w, r)
 	})
-	return mux
+
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !isLocalHost(r.Host) {
+			// Allow the block page itself to poll status or request a friction unlock.
+			if (r.Method == http.MethodGet && r.URL.Path == "/api/status") ||
+				(r.Method == http.MethodDelete && r.URL.Path == "/api/focus") {
+				mux.ServeHTTP(w, r)
+				return
+			}
+			host := stripHostPort(r.Host)
+			target := host
+			if r.URL.Path != "" && r.URL.Path != "/" {
+				target = host + r.URL.Path
+			}
+			d.serveBlockedPage(w, "site", target)
+			return
+		}
+		mux.ServeHTTP(w, r)
+	})
+}
+
+func (d *Daemon) serveBlockedPage(w http.ResponseWriter, blockType, target string) {
+	st := d.manager.Status()
+	kindLabel := "website"
+	if blockType == "app" {
+		kindLabel = "app"
+	}
+	activeStr := "false"
+	statusCode := http.StatusOK
+	if st.Active {
+		activeStr = "true"
+		statusCode = http.StatusForbidden
+	}
+
+	page := web.BlockedHTML
+	page = strings.ReplaceAll(page, "{{ACTIVE}}", activeStr)
+	page = strings.ReplaceAll(page, "{{TYPE}}", html.EscapeString(blockType))
+	page = strings.ReplaceAll(page, "{{KIND_LABEL}}", kindLabel)
+	page = strings.ReplaceAll(page, "{{TARGET}}", html.EscapeString(target))
+	page = strings.ReplaceAll(page, "{{DASHBOARD_URL}}", html.EscapeString(d.dashboardURL()))
+
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate")
+	w.WriteHeader(statusCode)
+	_, _ = w.Write([]byte(page))
+}
+
+func (d *Daemon) dashboardURL() string {
+	addr := d.opt.HTTPAddr
+	if addr == "" {
+		addr = "127.0.0.1:80"
+	}
+	if strings.HasSuffix(addr, ":80") {
+		return "http://" + strings.TrimSuffix(addr, ":80") + "/"
+	}
+	return "http://" + addr + "/"
+}
+
+func stripHostPort(hostHeader string) string {
+	h := strings.TrimSpace(hostHeader)
+	if h == "" {
+		return ""
+	}
+	if parsedHost, _, err := net.SplitHostPort(h); err == nil {
+		return strings.ToLower(strings.Trim(parsedHost, "[]"))
+	}
+	return strings.ToLower(strings.Trim(h, "[]"))
+}
+
+func isLocalHost(hostHeader string) bool {
+	h := stripHostPort(hostHeader)
+	return h == "" || h == "127.0.0.1" || h == "localhost" || h == "::1"
 }
 
 func (d *Daemon) csrf(next http.HandlerFunc) http.HandlerFunc {

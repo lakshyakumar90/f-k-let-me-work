@@ -17,6 +17,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import com.lakshyakumar.flmw.FlmwApplication
 import com.lakshyakumar.flmw.MainActivity
+import com.lakshyakumar.flmw.data.FocusRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -166,9 +167,11 @@ class FlmwVpnService : VpnService() {
     }
 
     private fun isBlocked(queryDomain: String, blockedSites: List<String>): Boolean {
-        val q = queryDomain.lowercase().trimEnd('.')
-        return blockedSites.any { site ->
-            q == site || q.endsWith(".$site")
+        val q = FocusRepository.normalizeDomain(queryDomain)
+        if (q.isEmpty()) return false
+        return blockedSites.any { rawSite ->
+            val site = FocusRepository.normalizeDomain(rawSite)
+            site.isNotEmpty() && (q == site || q.endsWith(".$site"))
         }
     }
 

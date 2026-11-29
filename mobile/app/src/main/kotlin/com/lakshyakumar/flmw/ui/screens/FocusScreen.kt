@@ -52,9 +52,9 @@ fun FocusScreen(
         if (uiState.customPrivateDns) {
             item {
                 Text(
-                    text = "Website blocking is paused while Android uses a custom Private DNS provider. " +
-                        "App blocking still works. To use website blocking, set Private DNS to Automatic " +
-                        "in Android settings and start a new focus session.",
+                    text = "Network-level DNS VPN filtering is paused while Android uses a custom Private DNS provider. " +
+                        "App blocking and in-browser website blocking remain active via Accessibility. " +
+                        "For full DNS-level blocking too, set Private DNS to Automatic in Android settings.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface
                 )
