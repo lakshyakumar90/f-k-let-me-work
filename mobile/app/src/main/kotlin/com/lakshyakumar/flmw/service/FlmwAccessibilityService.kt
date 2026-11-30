@@ -12,8 +12,8 @@ import com.lakshyakumar.flmw.ui.screens.ShieldActivity
  * Watches foreground window transitions and browser URL bars during an active focus session.
  * - Immediately sends blocked apps to Home before launching ShieldActivity so pressing Back
  *   cannot reveal the blocked app underneath.
- * - Inspects mobile browser URL bars to block configured websites even when Chrome Secure DNS
- *   (DoH) or Android Custom Private DNS bypasses the local DNS VPN.
+ * - Inspects mobile browser URL bars to block configured websites with the full-screen
+ *   "403 · Not Allowed · Come back in ..." shield even when DoH or Custom Private DNS is active.
  */
 class FlmwAccessibilityService : AccessibilityService() {
 
@@ -174,7 +174,7 @@ class FlmwAccessibilityService : AccessibilityService() {
         )
 
         private val BROWSER_URL_BAR_IDS: Map<String, List<String>> = mapOf(
-            "com.android.chrome" to listOf("url_bar"),
+            "com.android.chrome" to listOf("url_bar", "location_bar_edit_text"),
             "com.chrome.beta" to listOf("url_bar"),
             "com.chrome.dev" to listOf("url_bar"),
             "com.chrome.canary" to listOf("url_bar"),
@@ -182,14 +182,18 @@ class FlmwAccessibilityService : AccessibilityService() {
             "com.microsoft.emmx" to listOf("url_bar"),
             "com.vivaldi.browser" to listOf("url_bar"),
             "com.kiwibrowser.browser" to listOf("url_bar"),
-            "com.opera.browser" to listOf("url_field"),
-            "com.opera.gx" to listOf("url_field"),
-            "com.opera.mini.native" to listOf("url_field"),
+            "com.opera.browser" to listOf("url_field", "url_bar"),
+            "com.opera.gx" to listOf("url_field", "url_bar"),
+            "com.opera.mini.native" to listOf("url_field", "url_bar"),
             "org.mozilla.firefox" to listOf("mozac_browser_toolbar_url_view"),
             "org.mozilla.firefox_beta" to listOf("mozac_browser_toolbar_url_view"),
             "org.mozilla.focus" to listOf("mozac_browser_toolbar_url_view"),
             "com.sec.android.app.sbrowser" to listOf("location_bar_edit_text"),
-            "com.duckduckgo.mobile.android" to listOf("omnibarTextInput")
+            "com.duckduckgo.mobile.android" to listOf("omnibarTextInput"),
+            "company.thebrowser.arc" to listOf("url_bar"),
+            "mark.via.gp" to listOf("url_bar", "url_text"),
+            "com.mi.globalbrowser" to listOf("url_bar", "search_box_text"),
+            "com.UCMobile.intl" to listOf("url_bar", "url_text")
         )
     }
 }

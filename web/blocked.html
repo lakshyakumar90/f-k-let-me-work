@@ -88,18 +88,32 @@
       word-break: break-all;
     }
     .muted { color: var(--muted); font-size: 14px; margin: 0; }
-    .countdown {
-      margin-top: 16px;
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 1.25rem;
+    .countdown-box {
+      margin-top: 20px;
+      padding: 14px 18px;
+      border-radius: 14px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+    }
+    .countdown-label {
+      font-size: 11px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--muted);
       font-weight: 600;
+    }
+    .countdown {
+      margin-top: 4px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 1.85rem;
+      font-weight: 700;
     }
     .actions {
       display: flex;
       gap: 10px;
       justify-content: center;
       flex-wrap: wrap;
-      margin-top: 26px;
+      margin-top: 24px;
     }
     button, a.btn {
       cursor: pointer;
@@ -123,7 +137,7 @@
     .divider {
       height: 1px;
       background: var(--border);
-      margin: 28px 0 16px;
+      margin: 26px 0 14px;
     }
     .friction-btn {
       border: 0;
@@ -172,7 +186,11 @@
       <p class="muted" id="blockedSub">
         Focus mode is active. You asked <strong>flmw</strong> to block this {{KIND_LABEL}} so you can finish what you started.
       </p>
-      <div id="countdown" class="countdown"></div>
+
+      <div class="countdown-box">
+        <div class="countdown-label" id="countdownLabel">Come back in</div>
+        <div id="countdown" class="countdown">--:--</div>
+      </div>
 
       <div class="actions">
         <button class="primary" onclick="goBack()">Back to work</button>
@@ -253,15 +271,18 @@
           showReleased();
           return;
         }
+        const label = document.getElementById('countdownLabel');
         const cd = document.getElementById('countdown');
         if (st.endsAt) {
+          label.textContent = 'Come back in';
           const rem = Math.max(0, Math.ceil((new Date(st.endsAt) - Date.now()) / 1000));
           const h = Math.floor(rem / 3600);
           const m = String(Math.floor((rem % 3600) / 60)).padStart(2, '0');
           const s = String(rem % 60).padStart(2, '0');
-          cd.textContent = h > 0 ? `${h}:${m}:${s} remaining` : `${m}:${s} remaining`;
+          cd.textContent = h > 0 ? `${h}:${m}:${s}` : `${m}:${s}`;
         } else {
-          cd.textContent = 'Active · Until you stop';
+          label.textContent = 'Come back later';
+          cd.textContent = 'Until you stop';
         }
       } catch (_) {}
     }
@@ -270,7 +291,7 @@
       showReleased();
     } else {
       pollStatus();
-      setInterval(pollStatus, 2000);
+      setInterval(pollStatus, 1000);
     }
   </script>
 </body>

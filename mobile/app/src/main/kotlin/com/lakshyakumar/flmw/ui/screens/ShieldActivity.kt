@@ -9,6 +9,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -19,12 +20,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -34,29 +38,39 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lakshyakumar.flmw.FlmwApplication
+import com.lakshyakumar.flmw.data.FocusState
 import com.lakshyakumar.flmw.data.ThemeMode
 import com.lakshyakumar.flmw.service.FlmwVpnService
 import com.lakshyakumar.flmw.ui.components.StatusPill
 import com.lakshyakumar.flmw.ui.theme.FlmwTheme
 import com.lakshyakumar.flmw.ui.theme.LocalFlmwColors
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
- * Full-screen editorial "403 · Not Allowed" shield displayed when a blocked app or website opens.
- * Intercepts Back navigation and routes straight to Home so the blocked app is never revealed.
+ * Full-screen immersive "403 · Not Allowed" shield displayed when a blocked app or website opens.
+ * Shows a live "Come back in ..." countdown timer and intercepts Back navigation straight to Home.
  */
 class ShieldActivity : ComponentActivity() {
 
@@ -69,6 +83,7 @@ class ShieldActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT)
         )
+        enterImmersiveFullScreen()
         applyIntent(intent)
 
         // Intercept system Back button/gesture so finishing this overlay never flashes the blocked app.
@@ -83,6 +98,15 @@ class ShieldActivity : ComponentActivity() {
         setContent {
             val state by repo.focusState.collectAsStateWithLifecycle()
             val scope = rememberCoroutineScope()
+            var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+
+            LaunchedEffect(Unit) {
+                while (true) {
+                    nowMillis = System.currentTimeMillis()
+                    delay(1_000L)
+                }
+            }
+
             val dark = when (state.themeMode) {
                 ThemeMode.SYSTEM -> isSystemInDarkTheme()
                 ThemeMode.DARK -> true
@@ -93,8 +117,8 @@ class ShieldActivity : ComponentActivity() {
                 exitToHome()
             }
 
-            LaunchedEffect(state.active, state.endsAtMillis, state.indefinite) {
-                if (!state.isEffectivelyActive()) {
+            LaunchedEffect(state.active, state.endsAtMillis, state.indefinite, nowMillis) {
+                if (!state.isEffectivelyActive(nowMillis)) {
                     finishAndRemoveTask()
                 }
             }
@@ -103,6 +127,8 @@ class ShieldActivity : ComponentActivity() {
                 ShieldContent(
                     blockedLabel = blockedLabelState,
                     isWebsite = blockedTypeState == TYPE_WEBSITE,
+                    focusState = state,
+                    nowMillis = nowMillis,
                     onBackToWork = { exitToHome() },
                     onForceUnlock = {
                         scope.launch {
@@ -116,10 +142,25 @@ class ShieldActivity : ComponentActivity() {
         }
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            enterImmersiveFullScreen()
+        }
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         applyIntent(intent)
+        enterImmersiveFullScreen()
+    }
+
+    private fun enterImmersiveFullScreen() {
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        controller.systemBarsBehavior =
+            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controller.hide(WindowInsetsCompat.Type.systemBars())
     }
 
     private fun applyIntent(sourceIntent: Intent?) {
@@ -155,6 +196,8 @@ class ShieldActivity : ComponentActivity() {
 private fun ShieldContent(
     blockedLabel: String,
     isWebsite: Boolean,
+    focusState: FocusState,
+    nowMillis: Long,
     onBackToWork: () -> Unit,
     onForceUnlock: () -> Unit
 ) {
@@ -162,6 +205,23 @@ private fun ShieldContent(
     var showFrictionInput by remember { mutableStateOf(false) }
     var phrase by remember { mutableStateOf("") }
     val kindLabel = if (isWebsite) "website" else "app"
+
+    val remainingMs = remember(focusState.endsAtMillis, focusState.indefinite, nowMillis) {
+        val end = focusState.endsAtMillis
+        if (focusState.indefinite || end == null) null
+        else (end - nowMillis).coerceAtLeast(0L)
+    }
+
+    val progress = remember(remainingMs, focusState.totalDurationMillis) {
+        if (remainingMs == null || focusState.totalDurationMillis <= 0L) null
+        else (1f - (remainingMs.toFloat() / focusState.totalDurationMillis.toFloat())).coerceIn(0f, 1f)
+    }
+
+    val unlockTimeText = remember(focusState.endsAtMillis) {
+        focusState.endsAtMillis?.let { end ->
+            SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date(end))
+        }
+    }
 
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -172,7 +232,8 @@ private fun ShieldContent(
                 .fillMaxSize()
                 .safeDrawingPadding()
                 .imePadding()
-                .padding(horizontal = 28.dp),
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 28.dp, vertical = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
@@ -183,40 +244,109 @@ private fun ShieldContent(
                 text = "403",
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold,
-                fontSize = 56.sp,
+                fontSize = 54.sp,
                 color = MaterialTheme.colorScheme.primary,
                 textAlign = TextAlign.Center
             )
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
             Text(
                 text = "Not allowed.",
                 style = MaterialTheme.typography.displayLarge,
                 textAlign = TextAlign.Center
             )
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
             Text(
-                text = "You asked flmw to block this $kindLabel ($blockedLabel) during focus mode. Finish what you started.",
+                text = "This $kindLabel ($blockedLabel) is locked while you focus.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = ext.muted,
                 textAlign = TextAlign.Center
             )
 
-            Spacer(modifier = Modifier.height(28.dp))
+            Spacer(modifier = Modifier.height(24.dp))
+
+            // Prominent "Come back in ..." countdown card
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, ext.hairline)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 18.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    if (remainingMs != null) {
+                        Text(
+                            text = "COME BACK IN",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = ext.muted,
+                            letterSpacing = 1.4.sp
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = formatCountdown(remainingMs),
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 36.sp,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            textAlign = TextAlign.Center
+                        )
+                        if (unlockTimeText != null) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "Available again at $unlockTimeText",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = ext.muted
+                            )
+                        }
+                        if (progress != null) {
+                            Spacer(modifier = Modifier.height(14.dp))
+                            LinearProgressIndicator(
+                                progress = { progress },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(6.dp)
+                                    .clip(RoundedCornerShape(999.dp)),
+                                color = MaterialTheme.colorScheme.primary,
+                                trackColor = ext.hairline
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = "COME BACK LATER",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = ext.muted,
+                            letterSpacing = 1.4.sp
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "Until you end focus",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
             Button(
                 onClick = onBackToWork,
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(50.dp)
+                    .height(52.dp)
             ) {
                 Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null)
                 Text("  Back to work")
             }
 
-            Spacer(modifier = Modifier.height(40.dp))
+            Spacer(modifier = Modifier.height(32.dp))
             HorizontalDivider(color = ext.hairline)
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
             TextButton(onClick = { showFrictionInput = !showFrictionInput }) {
                 Text(
@@ -228,7 +358,7 @@ private fun ShieldContent(
             }
 
             if (showFrictionInput) {
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(10.dp))
                 OutlinedTextField(
                     value = phrase,
                     onValueChange = { phrase = it },
@@ -247,5 +377,17 @@ private fun ShieldContent(
                 }
             }
         }
+    }
+}
+
+private fun formatCountdown(remainingMs: Long): String {
+    val totalSeconds = (remainingMs + 999L) / 1000L
+    val hours = totalSeconds / 3600L
+    val minutes = (totalSeconds % 3600L) / 60L
+    val seconds = totalSeconds % 60L
+    return if (hours > 0L) {
+        String.format(Locale.US, "%d:%02d:%02d", hours, minutes, seconds)
+    } else {
+        String.format(Locale.US, "%02d:%02d", minutes, seconds)
     }
 }
